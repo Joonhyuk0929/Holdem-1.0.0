@@ -70,6 +70,10 @@ textarea{width:100%;min-height:80px;background:var(--bg);color:var(--fg);border:
 .anh{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}.anh b{font-size:14px;color:var(--mut)}
 .gr{font-size:20px;font-weight:700}.good .gr{color:var(--pos)}.mid .gr{color:#c98a00}.bad .gr{color:var(--neg)}
 .anbox .note{color:var(--fg);opacity:.8}.anbox .ln{color:var(--fg)}
+.dt summary{cursor:pointer;color:var(--acc);font-weight:500;margin-top:6px;font-size:14px}
+.dtb{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px 12px;margin-top:6px;font-size:14px;line-height:1.65;color:var(--fg)}
+.dtb>div{margin:4px 0}.dtb b{color:var(--acc);margin-right:4px}
+.dtb .rec{border-left:4px solid var(--pos);padding-left:10px;margin-top:10px}
 </style>
 </head>
 <body>
@@ -235,7 +239,7 @@ document.addEventListener('click',e=>{
   if(a!=='clear')S.confirm=false;
   if(a==='tab'){S.tab=v;S.msg=''}
   else if(a==='flt')S.flt=v;
-  else if(a==='open')S.open=S.open===id?null:id;
+  else if(a==='open'){S.open=S.open===id?null:id;if(S.open&&h&&h.an&&h.an.ver!==2){analyze(h);save()}}
   else if(a==='star'){e.stopPropagation();h.star=!h.star;save()}
   else if(a==='tag'){h.tags=h.tags.includes(v)?h.tags.filter(t=>t!==v):h.tags.concat(v);save()}
   else if(a==='del'){S.hands=S.hands.filter(x=>x.id!==id);S.open=null;save()}
@@ -287,7 +291,7 @@ function firstPost(){let j=1%G.n;for(let c=0;c<G.n;c++){const q=G.p[j];if(!q.fol
 function lastA(p,t,x){p.last=x;p.lt=t;G.la={w:p.name,t,x}}
 function act(i,t,to){
   const p=G.p[i],L=G.log[G.st],isH=i===G.hi;
-  const snap=isH?{b:G.board.slice(),p:pot(),n:G.cur-p.bet,o:alive()-1}:null;
+  const snap=isH?{b:G.board.slice(),p:pot(),n:G.cur-p.bet,o:alive()-1,k:p.stk}:null;
   const push=a=>L.push({who:p.name,a,h:isH,s:snap,t});
   if(t==='fold'){push('folds');p.fold=true;lastA(p,'fold','폴드')}
   else if(t==='check'){push('checks');lastA(p,'check','체크')}
@@ -375,7 +379,7 @@ function analyze(h){
       if(E>=60){lvl='good';txt=`승률 약 ${E}%의 강한 핸드로 밸류를 노린 벳/레이즈예요.`}
       else if(E<=35){lvl='ok';txt=`승률 약 ${E}%라 블러프 성격이에요. 빈도와 사이즈를 의식하세요.`}
       else{lvl='ok';txt=`승률 약 ${E}%의 중간 강도 핸드예요. 콜을 받으면 불리해질 수 있어 사이즈를 신중히 하세요.`}}
-    items.push({k,a:x.a,lvl,txt});
+    items.push({k,a:x.a,lvl,txt,t:x.t,s,E,O});
   }));
   if(!items.length)return;
   const sc={good:2,ok:1,bad:0},avg=items.reduce((a,i)=>a+sc[i.lvl],0)/items.length;
@@ -384,7 +388,7 @@ function analyze(h){
   let sum=`판단 ${items.length}번 중 좋음 ${g}, 아쉬움 ${b}.`;
   if(h.net<0&&avg>=1.5)sum+=' 결과는 손실이지만 판단은 좋았어요. 분산의 영향이 커요.';
   else if(h.net>0&&avg<1)sum+=' 이긴 핸드지만 판단에는 개선할 점이 있어요.';
-  h.an={items,grade,sum};
+  h.an={items,grade,sum,ver:2};
 }
 function doExport(){
   const j=JSON.stringify({app:'holdem-review',v:1,exported:new Date().toISOString(),hands:S.hands});
@@ -401,13 +405,67 @@ document.addEventListener('change',e=>{
   if(e.target.id!=='imf')return;const f=e.target.files[0];if(!f)return;
   const r=new FileReader();r.onload=()=>{mergeJSON(String(r.result));render()};r.readAsText(f);
 });
+const RK='23456789TJQKA';
+const HN=['하이카드','원페어','투페어','트립스','스트레이트','플러시','풀하우스','포카드','스트레이트 플러시'];
+function bestN(c){const n=c.length;if(n<5)return 0;if(n===5)return score5(c);if(n===7)return best(c);let b=0;for(let i=0;i<n;i++){const s=score5(c.filter((_,x)=>x!==i));if(s>b)b=s}return b}
+function holeDesc(c){const a=RK.indexOf(c[0][0]),b=RK.indexOf(c[1][0]),t=[];if(a===b)t.push('포켓페어');else{t.push(c[0][1]===c[1][1]?'수딘':'오프수트');if(Math.abs(a-b)===1)t.push('커넥터');if(Math.min(a,b)>=8)t.push('브로드웨이')}return t.join(' · ')}
+function draws(h,b){
+  if(b.length<3||b.length>4)return{t:[],o:0};
+  const al=h.concat(b),t=[];let o=0;const sc={};al.forEach(x=>sc[x[1]]=(sc[x[1]]||0)+1);
+  if(Object.keys(sc).some(s=>sc[s]===4&&h.some(x=>x[1]===s))){t.push('플러시 드로우');o+=9}
+  const v=x=>RK.indexOf(x[0])+2,R=new Set(al.map(v));if(R.has(14))R.add(1);
+  const hv=new Set(h.map(v));if(hv.has(14))hv.add(1);
+  let st=0,nm='';
+  for(let lo=1;lo<=10;lo++){const w=[0,1,2,3,4].map(i=>lo+i),pr=w.filter(x=>R.has(x));
+    if(pr.length===5){st=-1;break}
+    if(pr.length===4&&pr.some(x=>hv.has(x))){const ms=w.find(x=>!R.has(x)),e=(ms===lo||ms===lo+4),c=e?8:4;if(c>st){st=c;nm=e?'양방향 스트레이트 드로우':'거셛 스트레이트 드로우'}}}
+  if(st>0){t.push(nm);o+=st}
+  return{t,o};
+}
+function tex(b){
+  if(b.length<3)return '';const sc={};b.forEach(x=>sc[x[1]]=(sc[x[1]]||0)+1);const m=Math.max(...Object.values(sc));
+  const rv=b.map(x=>RK.indexOf(x[0])).sort((a,c)=>a-c),u=new Set(rv).size;
+  const wet=m>=(b.length>3?3:2)||(u>=3&&rv[rv.length-1]-rv[0]<=4);
+  return `${u<rv.length?'페어드 · ':''}${m>=3?'모노톤':m===2?'투톤':'레인보우'} · ${wet?'젖은 보드(드로우 많음)':'마른 보드(드로우 적음)'}`;
+}
+function dtl(h,i){
+  const s=i.s,b=s.b,p=s.p,n=s.n,o=s.o||1,E=i.E,O=i.O,pre=!b.length;
+  const m=i.a.match(/to ([\d.]+)/)||i.a.match(/(?:bets|calls) ([\d.]+)/),amt=m?+m[1]:0;
+  const bbm=+((h.stakes.match(/(\d+)bb/)||[])[1]||0),spr=s.k?s.k/p:0;
+  const sz=f=>f1(Math.round(p*f*2)/2)+'bb',hc=h.cards;
+  const R=[];let rec='';
+  R.push(['상황',`${pre?'프리플랍':b.length+'장 보드'} · 팟 ${f1(p)}bb`+(n>0?` · 콜 ${f1(n)}bb(필요 승률 ${O}%)`:' · 내가 먼저 행동')+` · 상대 ${o}명`+(spr?` · SPR ${spr.toFixed(1)}`:'')]);
+  if(pre){
+    R.push(['내 핸드',`${holeDesc(hc)} · 포지션 ${h.pos} · 승률 약 ${E}%(임의 핸드 기준)`]);
+    const EP=['UTG','UTG+1','MP','LJ'].includes(h.pos);
+    if(i.t==='fold')rec=i.lvl==='bad'?`승률 ${E}%로 접기엔 강한 핸드예요. ${h.pos}에서는 레이즈하거나 최소 콜까지 고려하세요.`:`폴드가 맞아요. ${h.pos}에서 이 핸드(승률 ${E}%)는 장기적으로 수익이 안 나요.`;
+    else if(i.t==='call')rec=E>=62?`강한 핸드를 그냥 콜했어요. 더 강하게 3벳(상대 레이즈의 약 3배)하거나, 오픈이라면 림프 대신 2.5~3bb로 레이즈하세요. 콜만 하면 플랍 이후 주도권을 내주게 돼요.`:`콜은 무난해요. ${EP?'앞 포지션에서는 범위를 좁히고':'뒤 포지션이라 범위를 넓힐 수 있지만'} 3벳이 나오면 접을 준비를 하세요.`;
+    else if(i.t==='check')rec=E>=66?`BB에서 강한 핸드로 체크했어요. 림프에는 3~4bb 정도로 레이즈해 주도권을 잡으세요.`:'BB 체크는 무료로 플랍을 보는 정상 플레이예요.';
+    else rec=E>=60?'강한 핸드의 레이즈 맞아요. 오픈은 2.5~3bb(림프 한 명당 +1bb), 3벳은 상대 레이즈의 약 3배가 기준이에요.':E<=40?'약한 핸드로 레이즈했어요. 뒤 포지션 스틸이 아니라면 폴드가 더 낫고, 블러프라면 A·K 같은 블로커가 있는 핸드를 고르세요.':`중간 강도 핸드 레이즈예요. ${EP?'앞 포지션에서는 너무 넓어요':'뒤 포지션이라 스틸로 괜찮아요'}.`;
+    if(bbm&&bbm<=25)rec+=` 스택이 ${bbm}bb로 얀아서 푸시/폴드 중심으로 생각하세요.`;
+  }else{
+    const dr=draws(hc,b),T=tex(b),hn=HN[Math.floor(bestN(hc.concat(b))/1e10)],oe=dr.o*(b.length===3?4:2);
+    R.push(['내 핸드',`${hn}`+(dr.t.length?` + ${dr.t.join(', ')}(아웃 약 ${dr.o}개, 다음 카드 한 장으로 약 ${oe}%)`:'')+` · 승률 약 ${E}%`],['보드',T]);
+    const wet=T.includes('젖은');
+    if(i.t==='fold')rec=i.lvl==='good'?`폴드 정답이에요. 승률 ${E}%로는 ${O}%가 필요한 이 가격을 정당화할 수 없어요.`+(dr.o?` 드로우가 있어도 아웃 ${dr.o}개(약 ${oe}%)로는 부족해요.`:''):`승률 ${E}% 대비 필요 승률 ${O}%라 더 지켜볼 수 있었어요. 콜하고 ${b.length<5?'다음 카드를 보는':'쇼다운까지 가는'} 쪽이 기대값상 나을 수 있어요.`+(i.lvl==='bad'?' 상대가 이 사이즈로 블러프도 자주 하는지 의식해 보세요.':'');
+    else if(i.t==='call')rec=E>=68?`콜은 좋지만 더 강하게 칠 수 있었어요. 승률 ${E}%로 높으니 레이즈로 밸류를 키우세요(상대 벳의 약 2.5~3배).`+(wet?' 젖은 보드라 드로우에게 공짜 카드를 주지 않는 효과도 있어요.':''):i.lvl==='bad'?`승률 ${E}%인데 ${O}%가 필요해서 장기적으로 손해인 콜이에요. 이 핸드는 폴드가 기본이고, 아웃이 충분한 드로우이거나 스택이 깊어 이길 때 크게 받을 수 있을 때만 콜하세요.`:'승률과 필요 승률이 비슷한 경계선 콜이에요. 드로우가 있거나 상대가 블러프를 자주 한다면 콜, 아니면 폴드도 괜찮아요.';
+    else if(i.t==='check')rec=E>=75?`가장 큰 개선점이에요. 승률 ${E}%의 강한 핸드는 체크 대신 ${sz(.66)}~${sz(.8)}(팟의 ⅔~¾) 벳으로 가치를 뽑으세요.`+(wet?' 젖은 보드에서는 공짜 카드가 상대 드로우를 완성시킬 수 있어요.':' 마른 보드에서는 가끔 슬로우플레이도 되지만 리버에서는 반드시 밸류벳을 하세요.'):E>=55?`밸류와 보호가 모두 필요한 구간이에요. ${sz(.5)}(½팟) 정도의 벳이 상대의 약한 페어를 콜시키고 드로우에게는 대가를 치르게 해요.`:'체크는 무난해요. 핸드가 약해 쇼다운 가치로 가는 편이 좋고, '+(dr.o?`아웃 ${dr.o}개짜리 드로우라 ⅔팟(${sz(.66)}) 세미블러프도 고려해 보세요.`:'상대가 먼저 벳하면 필요 승률에 따라 결정하세요.');
+    else{const fr=/bets/.test(i.a)&&p?amt/p:0;
+      if(E>=60)rec='밸류 벳 방향은 맞아요.'+(fr&&fr<.4?` 다만 사이즈가 팟의 ${Math.round(fr*100)}%로 작아요. ${sz(.66)}~${sz(.8)}까지 키워 더 강하게 쳐야 해요.`:fr>1.1?` 사이즈가 팟의 ${Math.round(fr*100)}%로 커요. 약한 핸드는 폴드하고 강한 핸드만 남으니 ⅔~¾팟이 효율적이에요.`:fr?` 팟의 ${Math.round(fr*100)}% 사이즈도 적절해요.`:'')+(wet?' 젖은 보드라 크게 쳐서 드로우의 가격을 올려야 해요.':'');
+      else if(E<=35)rec=dr.o?`아웃 ${dr.o}개의 세미블러프예요. 폴드시키거나 맞추면 이기는 두 가지 길이 있어 좋은 플레이예요. 사이즈는 ⅔팟(${sz(.66)}) 전후가 효율적이에요.`:`아웃이 거의 없는 순수 블러프예요. 상대가 ${o}명이면 성공 확률이 급격히 떨어지니 헤즈업에서, 상대가 약해 보이는 보드일 때만 시도하세요.`;
+      else rec=`승률 ${E}%의 중간 강도예요. 더 강한 핸드는 콜하고 약한 핸드는 폴드하는 정보 없는 벳이 되기 쉽아요. 체크로 팟을 작게 유지하거나 ⅓팟(${sz(.33)}) 정도의 작은 벳이 낫습니다.`}
+    if(o>=2)rec+=` 상대가 ${o}명이라 한 명이 아니라 모두를 이겨야 해서 필요한 핸드 강도가 올라가요.`;
+    if(spr&&spr<3)rec+=` 스택이 얀아(SPR ${spr.toFixed(1)}) 강한 핸드는 한 번 넣으면 사실상 올인까지 가는 구간이에요.`;
+  }
+  return `<details class="dt"><summary>자세히 보기</summary><div class="dtb">`+R.map(([l,t])=>`<div><b>${l}</b>${esc(t)}</div>`).join('')+`<div class="rec"><b>이렇게 해보세요</b>${esc(rec)}</div></div></details>`;
+}
 const gc=g=>g==='좋은 플레이'?'good':g==='무난한 플레이'?'mid':'bad';
 const sumTxt=a=>{const c=l=>a.items.filter(i=>i.lvl===l).length;return `판단 ${a.items.length}번 중 좋음 ${c('good')}, 무난 ${c('ok')}, 아쉬움 ${c('bad')}.`+a.sum.replace(/^[^.]*\./,'')};
 function anV(h){
   if(!h.an)return '';
   const NM={pre:'프리플랍',flop:'플랍',turn:'턴',river:'리버'},LB={good:'좋음',ok:'무난',bad:'아쉬움'};
   return `<div class="anbox ${gc(h.an.grade)}"><div class="anh"><b>플레이 분석</b><span class="gr">${h.an.grade}</span></div><div>${esc(sumTxt(h.an))}</div>`+
-    h.an.items.map(i=>`<div class="ln" style="margin-top:6px"><span class="lv ${i.lvl}">${LB[i.lvl]}</span> ${NM[i.k]} ${esc(i.a)}<br><span class="note">${esc(i.txt)}</span></div>`).join('')+
+    h.an.items.map(i=>`<div class="ln" style="margin-top:6px"><span class="lv ${i.lvl}">${LB[i.lvl]}</span> ${NM[i.k]} ${esc(i.a)}<br><span class="note">${esc(i.txt)}</span>${i.E!=null?dtl(h,i):''}</div>`).join('')+
     `<div class="note" style="margin-top:6px">승률은 임의의 상대 핸드 기준 추정치예요. 실제 상대 범위에 따라 달라질 수 있어요.</div></div>`;
 }
 function anSum(){
