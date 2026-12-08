@@ -269,7 +269,7 @@ function equity(hole,board,N,k){k=k||1;let w=0;const used=new Set(hole.concat(bo
     for(let j=0;j<k;j++){const b=best([d[2*j],d[2*j+1]].concat(bd));if(b>a){win=0;break}if(b===a)win=.5}
     w+=win}
   return w/N}
-let G=null,T=null;const PS={mode:'review',n:6,pos:'rand',bb:100,tb:30,ip:'bubble',id:'mix'};
+let G=null,T=null;const PS={mode:'review',n:6,pos:'rand',bb:100,tb:30,ip:'bubble',id:'table'};
 const POS={2:['SB','BB'],3:['BTN','SB','BB'],4:['BTN','SB','BB','CO'],5:['BTN','SB','BB','HJ','CO'],6:['BTN','SB','BB','UTG','HJ','CO']};
 const LV=[[25,50],[50,100],[75,150],[100,200],[150,300]];
 const STY=[{n:'루즈 어그레시브',lo:.06,ag:1.4,bl:.3,ms:.06,cb:.75},{n:'타이트 어그레시브',lo:-.03,ag:1.1,bl:.12,ms:.03,cb:.6},{n:'콜링 스테이션',lo:.08,ag:.6,bl:.05,ms:.1,cb:.35},{n:'매니악',lo:.12,ag:1.8,bl:.45,ms:.08,cb:.9},{n:'니트',lo:-.07,ag:.8,bl:.05,ms:.03,cb:.45},{n:'일반',lo:0,ag:1,bl:.2,ms:.07,cb:.6}];
@@ -449,7 +449,8 @@ document.addEventListener('click',e=>{
   const el=e.target.closest('[data-g]');if(!el)return;const g=el.dataset.g;
   if(g==='mode'){PS.mode=el.dataset.v;return render()}
   if(g==='istart'||g==='inext'){newSpot();return render()}
-  if(g==='ians'){if(!SP||SP.res)return;SP.ans=el.dataset.v;SP.res=SP.type==='push'?solvePush(SP):solveCall(SP);const[A,B]=SP.res.opts,c=SP.ans==='a'?A:B,d=Math.max(A.ev,B.ev)-c.ev;IS.n++;if(d<.15)IS.ok++;IS.loss+=d;return render()}
+  if(g==='ians'){if(!SP||SP.res)return;SP.ans=el.dataset.v;SP.res=SP.type==='table'?solveTable(SP):SP.type==='push'?solvePush(SP):solveCall(SP);const[A,B]=SP.res.opts,c=SP.ans==='a'?A:B,d=Math.max(A.ev,B.ev)-c.ev;IS.n++;if(d<.15)IS.ok++;IS.loss+=d;return render()}
+  if(g==='ihint'){if(SP)SP.hint=true;return render()}
   if(g==='iend'){SP=null;return render()}
   if(g==='set'){const k=el.dataset.k,v=el.dataset.v;PS[k]=(['pos','ip','id'].includes(k)||v==='rand')?v:+v;if(!POS[PS.n].includes(PS.pos))PS.pos='rand';return render()}
   if(g==='deal')return startHand();
@@ -522,7 +523,7 @@ function draws(h,b){
   let st=0,nm='';
   for(let lo=1;lo<=10;lo++){const w=[0,1,2,3,4].map(i=>lo+i),pr=w.filter(x=>R.has(x));
     if(pr.length===5){st=-1;break}
-    if(pr.length===4&&pr.some(x=>hv.has(x))){const ms=w.find(x=>!R.has(x)),e=(ms===lo||ms===lo+4),c=e?8:4;if(c>st){st=c;nm=e?'양방향 스트레이트 드로우':'거셛 스트레이트 드로우'}}}
+    if(pr.length===4&&pr.some(x=>hv.has(x))){const ms=w.find(x=>!R.has(x)),e=(ms===lo||ms===lo+4),c=e?8:4;if(c>st){st=c;nm=e?'양방향 스트레이트 드로우':'거셋 스트레이트 드로우'}}}
   if(st>0){t.push(nm);o+=st}
   return{t,o};
 }
@@ -578,7 +579,7 @@ function anSum(){
 }
 /* ===== ICM 연습 ===== */
 let SP=null;const IS={n:0,ok:0,loss:0};
-const IP={bubble:{n:4,pay:[50,30,20],nm:'버블 · 4명 중 3명 입상',f:.8},ft3:{n:3,pay:[50,30,20],nm:'파이널 3인',f:.9},ft5:{n:5,pay:[40,27,18,10,5],nm:'파이널 5인',f:.9},sat:{n:5,pay:[100/3,100/3,100/3],nm:'위성전 · 5명 중 3장',f:.65}};
+const IP={bubble:{n:4,pay:[50,30,20],nm:'스톤 버블 · 4명 중 3명 입상',f:.8},ft3:{n:3,pay:[50,30,20],nm:'인 더 머니 · 3인 상금 점프',f:.9},ft5:{n:5,pay:[40,27,18,10,5],nm:'파이널 5인',f:.9},sat:{n:5,pay:[100/3,100/3,100/3],nm:'위성전 버블 · 5명 중 3장',f:.65}};
 const PCT=(()=>{const c=[];for(let a=0;a<13;a++)for(let b=0;b<=a;b++){if(a===b)c.push([a,b,0,6]);else{c.push([a,b,1,4]);c.push([a,b,0,12])}}
   const val=r=>r===12?10:r===11?8:r===10?7:r===9?6:(r+2)/2;
   c.forEach(k=>{const[a,b,s]=k;let x;if(a===b)x=Math.max(5,val(a)*2);else{const g=a-b-1;x=val(a)+(s?2:0)-[0,1,2,4,5][Math.min(g,4)];if(g<=1&&a<10)x+=1}k.push(Math.ceil(x))});
@@ -601,7 +602,8 @@ function pickHole(type,S,h,v,pl){
   return x;
 }
 function newSpot(){
-  const P=IP[PS.ip],n=P.n,pl=POS[n],type=PS.id==='mix'?(Math.random()<.5?'push':'call'):PS.id;
+  if(PS.id==='table')return newTable();
+  const P=IP[PS.ip],n=P.n,pl=POS[n],type=PS.id==='call'?'call':'push';
   for(let t=0;t<300;t++){
     const S=Array.from({length:n},()=>Math.round(Math.exp(Math.log(4)+Math.random()*(Math.log(50)-Math.log(4)))*2)/2);
     const c=ordr(n).filter(i=>i!==2),hero=type==='push'?c[Math.random()*c.length|0]:2,v=type==='call'?c[Math.random()*c.length|0]:-1;
@@ -660,7 +662,74 @@ function icmExp(sp,r){
   L.push(bi!==bc?`칩EV만 보면 ${bc.nm}이 낫지만 ICM에서는 ${bi.nm}이 맞아요. 칩을 잃을 때의 상금 손실이 얻을 때의 이득보다 커서 위험을 줄이는 쪽이 유리해요.`:'칩EV와 ICM의 결론이 같은 스팟이에요. ICM 압력이 결정을 바꿀 만큼 크지 않아요.');
   return L;
 }
+/* 테이블 스타일 */
+function newTable(dp){
+  dp=dp||0;const P=IP[PS.ip],n=P.n,pl=POS[n],want=Math.random()<.35;let good=null;
+  for(let t=0;t<45;t++){
+    const S=Array.from({length:n},()=>Math.round(Math.exp(Math.log(5)+Math.random()*(Math.log(45)-Math.log(5)))*2)/2);
+    const h=Math.random()*n|0;let v;do{v=Math.random()*n|0}while(v===h);
+    const c=[2.5,3,4][Math.random()*3|0];if(S[h]<8||S[h]>26||S[v]<c+4)continue;
+    const d=mkDeck(),st=['flop','turn','river'][Math.random()*3|0],nb=st==='flop'?3:st==='turn'?4:5,hole=[d[0],d[1]],board=d.slice(2,2+nb),used=new Set(hole.concat(board));
+    const sc=[];for(let k=0;k<60;k++){const dd=mkDeck().filter(x=>!used.has(x));sc.push(bestN([dd[0],dd[1]].concat(board)))}
+    sc.sort((a,b)=>a-b);const thr=sc[33];
+    let w=0,l=0,tt=0,N=0;
+    for(let it=0;it<160;it++){
+      const dd=mkDeck().filter(x=>!used.has(x));let p=0,vh=null;
+      for(let k=0;k<10;k++){const hh=[dd[p++],dd[p++]];if(bestN(hh.concat(board))>=thr){vh=hh;break}}
+      if(!vh)continue;const bd=board.concat(dd.slice(p,p+5-nb)),a=best(hole.concat(bd)),b2=best(vh.concat(bd));N++;if(a>b2)w++;else if(a<b2)l++;else tt++;
+    }
+    if(N<50)continue;
+    const pot=2*c,b=Math.max(1,Math.min(Math.round(pot*(Math.random()<.5?.66:1)*2)/2,S[v]-c,S[h]-c)),eq=(w+tt/2)/N;
+    const mk=(dh,dv)=>{const X=S.slice();X[h]+=dh;X[v]+=dv;return icm(X,P.pay)[h]};
+    const eW=mk(c+b,-(c+b)),eL=mk(-(c+b),c+b),eF=mk(-c,c),eT=mk(0,0),E0=icm(S,P.pay)[h];
+    const ps=(eF-eL)/(eW-eL),pc=b/(2*(c+b));
+    const gap=Math.abs(eq-ps),trap=(eq>=pc)!==(eq>=ps);if(!(eq>.12&&eq<.88))continue;
+    const cand={type:'table',n,P,S,hero:h,v,pl,hole,board,st,c,b,pot,eq,w:w/N,l:l/N,t:tt/N,ps,pc,E0,eW,eL,eF,eT,hint:false};
+    if(trap){if(want&&eq-pc>.02&&ps-eq>.02){SP=cand;return}}
+    else if(gap>=.05&&gap<=.25){if(!want){SP=cand;return}good=good||cand}
+  }
+  if(good){SP=good;return}
+  if(dp<15)return newTable(dp+1);
+  PS.id='push';newSpot();PS.id='table';
+}
+function solveTable(sp){
+  const{w,l,t,c,b}=sp;
+  return{E0:sp.E0,opts:[{nm:'콜',ev:w*sp.eW+l*sp.eL+t*sp.eT,ch:(w-l)*(c+b)},{nm:'폴드',ev:sp.eF,ch:-c}]};
+}
+function tblExp(sp,r){
+  const L=[],P=sp.P,E=Math.round(sp.eq*100),hn=HN[Math.floor(bestN(sp.hole.concat(sp.board))/1e10)],dr=draws(sp.hole,sp.board);
+  const gain=sp.eW-sp.E0,lose=sp.E0-sp.eL,rank=[...sp.S].sort((a,b)=>b-a).indexOf(sp.S[sp.hero])+1,trap=(sp.eq>=sp.pc)!==(sp.eq>=sp.ps);
+  L.push(`내 핸드는 ${hn}${dr.t.length?' + '+dr.t.join(', '):''}이고, 상대의 베팅 범위(상대적으로 강한 핸드들)를 상대로 한 승률은 약 ${E}%예요.`);
+  L.push(`콜하려면 칩 기준으로 ${Math.round(sp.pc*100)}%, ICM 기준으로 ${Math.round(sp.ps*100)}%의 승률이 필요해요. 이겨서 얻는 상금 가치는 +${gain.toFixed(1)}%p, 져서 잃는 건 -${lose.toFixed(1)}%p예요(버블 팩터 ×${(lose/gain).toFixed(1)}).`);
+  L.push(trap?`칩 계산만 보면 콜이지만 이 상황에서는 칩을 잃는 손실이 얻는 이득보다 커서 폴드가 맞아요. 이게 ICM 압력이에요.`:sp.eq>=sp.ps?'승률이 필요 승률보다 충분히 높아서 콜이 맞아요.':'승률이 필요 승률보다 낮아서 폴드가 맞아요.');
+  L.push(`내 스택은 ${sp.n}명 중 ${rank}위예요. `+(PS.ip==='ft3'?'1~3등 상금 차이가 커서 칩을 얻는 것보다 잃는 게 더 아파요.':'한 명만 더 탈락하면 입상이 확정되는 구간이라, 무리한 콜로 먼저 탈락하는 것을 피하는 게 중요해요.'));
+  return L;
+}
+function tblV(){
+  const sp=SP,P=sp.P,h=sp.hero,v=sp.v,pl=sp.pl,r=sp.res,mx=Math.max(...sp.S),eqs=r?icm(sp.S,P.pay):null;
+  const seat=i=>{const isH=i===h,isV=i===v,left=sp.S[i]-(isH||isV?sp.c:0);
+    return `<div style="opacity:${isH||isV?1:.4};min-width:84px;padding:6px 4px"><div><b>${pl[i]}</b>${isH?' ⭐':''}</div>${isH?`<div style="margin:3px 0">${cards(sp.hole)}</div>`:isV?`<div style="margin:3px 0"><span class="cd bk">?</span><span class="cd bk">?</span></div><div class="ac raise">벳 ${f1(sp.b)}bb</div>`:'<div style="font-size:12px;margin:6px 0">폴드</div>'}<div style="font-size:13px;opacity:.85">${f1(left)}bb</div></div>`};
+  const felt=`<div class="felt"><div style="display:flex;flex-wrap:wrap;justify-content:center;gap:6px">${sp.S.map((_,i)=>i===h?'':seat(i)).join('')}</div>
+  <div class="mid">팟 ${f1(sp.pot)}bb + 상대 벳 ${f1(sp.b)}bb<div style="margin-top:6px">${cards(sp.board)}</div></div>
+  <div style="display:flex;justify-content:center">${seat(h)}</div></div>`;
+  const rows=sp.S.map((s,i)=>`<div class="row" style="padding:4px 0"><b style="width:64px">${pl[i]}${i===h?' ⭐':''}</b><div class="bw"><i style="display:block;width:${s/mx*100}%;height:10px;border-radius:3px;background:var(${i===h?'--acc':'--mut'})"></i></div><span style="width:62px;text-align:right">${f1(s)}bb</span>${eqs?`<span class="note" style="width:56px;text-align:right">${eqs[i].toFixed(1)}%</span>`:''}</div>`).join('');
+  let out='';
+  if(r){
+    const[A,B]=r.opts,ch=sp.ans==='a'?A:B,bi=A.ev>=B.ev?A:B,d=bi.ev-ch.ev,ok=d<.15;
+    out=`<div class="anbox ${ok?'good':'bad'}"><div class="anh"><b>${ch.nm} 선택</b><span class="gr">${d<.005?'정답':ok?'거의 정답':'오답'}</span></div><div>ICM 최선: <b>${bi.nm}</b>${ok?'':` (선택 대비 상금 가치 +${d.toFixed(1)}%p)`}</div>
+    ${r.opts.map(o=>`<div class="row" style="padding:4px 0"><b style="width:56px">${o.nm}</b><span class="sp">ICM ${o.ev.toFixed(1)}%</span><span>칩 ${o.ch>=0?'+':''}${o.ch.toFixed(1)}bb</span></div>`).join('')}
+    ${tblExp(sp,r).map(t=>`<div class="note" style="margin-top:6px">${esc(t)}</div>`).join('')}
+    <div class="note" style="margin-top:8px">상대 범위와 이후 베팅은 단순화한 모델이라 실제와 차이가 있을 수 있어요.</div></div>
+    <div class="ctl" style="margin-top:10px"><button class="btn g" data-g="iend">설정 변경</button><button class="btn" data-g="inext">다음 문제</button></div>`;
+  }else out=`<div style="margin:12px 0"><b>${esc(pl[v])}가 팟 ${f1(sp.pot)}bb에 ${f1(sp.b)}bb를 베팅했어요(팟의 ${Math.round(sp.b/sp.pot*100)}%). 어떻게 할까요?</b></div>
+    ${sp.hint?`<div class="anbox mid" style="margin:8px 0"><div class="note">힌트: 칩 기준으로는 승률 ${Math.round(sp.pc*100)}%만 있으면 콜이 이득이에요. 하지만 ${esc(P.nm)} 상황에서는 칩을 잃는 게 더 아파서 그보다 더 높은 승률이 필요해요.</div></div>`:''}
+    <div class="ctl"><button class="btn" data-g="ians" data-v="a">콜 ${f1(sp.b)}bb</button><button class="btn g" data-g="ians" data-v="b">폴드</button>${sp.hint?'':'<button class="btn g" data-g="ihint">힌트</button>'}</div><button class="btn g" style="margin-top:12px" data-g="iend">그만두기</button>`;
+  return `<div class="row note" style="margin-bottom:8px"><span>ICM 연습 · ${esc(P.nm)}</span><span class="sp"></span><span>${IS.ok}/${IS.n} 정답 · EV 손실 ${IS.loss.toFixed(1)}%p</span></div>
+  <div class="note" style="margin-bottom:8px">상금 ${P.pay.map((x,i)=>`${i+1}등 ${x.toFixed(0)}%`).join(' · ')}</div>${felt}
+  <div class="card" style="padding:12px"><div class="note" style="margin-bottom:4px">칩 현황(핸드 시작 기준)${eqs?' · 오른쪽은 상금 가치':''}</div>${rows}</div>${out}`;
+}
 function icmV(){
+  if(SP.type==='table')return tblV();
   const sp=SP,P=sp.P,h=sp.hero,pl=sp.pl,r=sp.res,mx=Math.max(...sp.S),eqs=r?icm(sp.S,P.pay):null;
   const rows=sp.S.map((s,i)=>`<div class="row" style="padding:5px 0"><b style="width:70px">${pl[i]}${i===h?' ⭐':''}</b><div class="bw"><i style="display:block;width:${s/mx*100}%;height:12px;border-radius:3px;background:var(${i===h?'--acc':'--mut'})"></i></div><span style="width:78px;text-align:right">${f1(s)}bb${i===sp.v?' 올인':''}</span>${eqs?`<span class="note" style="width:56px;text-align:right">${eqs[i].toFixed(1)}%</span>`:''}</div>`).join('');
   const sit=sp.type==='push'?`${pl[h]} · 앞 포지션은 모두 폴드했어요. 올인할까요?`:`${pl[sp.v]}가 ${f1(sp.S[sp.v])}bb 올인, 나머지는 폴드. BB인 내 스택은 ${f1(sp.S[h])}bb예요. 콜할까요?`;
@@ -682,8 +751,8 @@ function setupV(){
   const ob=(k,arr,lab)=>arr.map(v=>`<button class="tg ${PS[k]===v?'on':''}" data-g="set" data-k="${k}" data-v="${v}">${lab(v)}</button>`).join('');
   const rl=v=>v==='rand'?'랜덤':v,tr=PS.mode==='tour',ic=PS.mode==='icm';
   const mb=[['review','핸드리뷰'],['tour','토너먼트'],['icm','ICM 연습']].map(([m,l])=>`<button class="tg ${PS.mode===m?'on':''}" style="padding:10px 18px;font-size:16px" data-g="mode" data-v="${m}">${l}</button>`).join('');
-  const ds=ic?'스택과 상금 구조가 주어진 푸시/폴드·콜/폴드 문제를 풀어요. 정답은 상금 가치(ICM)와 칩 가치를 함께 비교해서 알려줘요.':tr?'10분 동안 칩을 이어서 쓰는 토너먼트예요. 블라인드가 2분마다 오르고, AI는 블러프와 실수도 해요. 시간이 끝나면 칩 순위로 결정돼요. 치른 핸드는 복기 목록에 저장돼요.':'원하는 인원·포지션·스택으로 한 핸드씩 치고, 끝나면 자동으로 복기·분석돼요.';
-  const body=ic?`<b>상황</b><div class="tags">${ob('ip',['bubble','ft3','ft5','sat'],v=>IP[v].nm)}</div><b>문제 유형</b><div class="tags">${ob('id',['mix','push','call'],v=>({mix:'섞어서',push:'푸시/폴드',call:'콜/폴드'})[v])}</div>`
+  const ds=ic?'테이블에 보드가 깔리고 상대가 베팅한 상황에서 콜/폴드를 고르는 연습이에요. 정답은 상금 가치(ICM)와 칩 가치를 비교해서 쉽게 설명해 줘요. 막히면 힌트를 쓸 수 있어요.':tr?'10분 동안 칩을 이어서 쓰는 토너먼트예요. 블라인드가 2분마다 오르고, AI는 블러프와 실수도 해요. 시간이 끝나면 칩 순위로 결정돼요. 치른 핸드는 복기 목록에 저장돼요.':'원하는 인원·포지션·스택으로 한 핸드씩 치고, 끝나면 자동으로 복기·분석돼요.';
+  const body=ic?`<b>상황</b><div class="tags">${ob('ip',['bubble','ft3','ft5','sat'],v=>IP[v].nm)}</div><b>문제 유형</b><div class="tags">${ob('id',['table','push','call'],v=>({table:'테이블 상황',push:'푸시/폴드 드릴',call:'콜/폴드 드릴'})[v])}</div>`
    :`<b>테이블 인원</b><div class="tags">${ob('n',[2,3,4,5,6],v=>v+'인')}</div>`+(tr?`<b>시작 스택</b><div class="tags">${ob('tb',[20,30,50],v=>v+'bb ('+v*50+'칩)')}</div>`:`<b>내 포지션</b><div class="tags">${ob('pos',['rand'].concat(POS[PS.n]),rl)}</div><b>스택 깊이</b><div class="tags">${ob('bb',[15,30,60,100,200,'rand'],v=>v==='rand'?'랜덤':v+'bb')}</div>`);
   return `<div class="row note" style="margin-bottom:10px"><span>AI 테이블</span><span class="sp"></span><span>누적 ${sess.length}핸드 <b class="${net>=0?'p':'n'}">${fmt(net)}</b></span></div>
   <div class="card" style="padding:14px"><b>모드</b><div class="tags">${mb}</div><p class="note">${ds}</p>${body}
